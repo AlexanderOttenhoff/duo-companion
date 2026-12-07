@@ -1,0 +1,10 @@
+# Build output and local machine files
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+# Release signing stays out of git (tools/make-release-key.sh; CI uses secrets)
+keystore.properties
+*.jks
+*.keystore

@@ -1,0 +1,55 @@
+name: Duo Companion APK
+
+# Builds the app on every push to master and publishes it as a release (v0.1.N), so Obtainium sees each build as an update.
+# Release signing comes from repository secrets (tools/make-release-key.sh sets them); without them the APK is debug-signed.
+on:
+  push:
+    branches: [master]
+    paths: ["app/**", "*.gradle.kts", "gradle.properties", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No RELEASE_KEYSTORE_BASE64 secret: the APK is debug-signed"
+          fi
+
+      - name: Build APK
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk duo-companion-0.1.${{ github.run_number }}.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Duo Companion 0.1.${{ github.run_number }}
+          files: duo-companion-0.1.${{ github.run_number }}.apk
