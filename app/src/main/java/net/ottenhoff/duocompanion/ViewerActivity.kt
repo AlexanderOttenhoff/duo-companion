@@ -9,6 +9,10 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -28,6 +32,8 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
     private lateinit var statusBox: LinearLayout
     private lateinit var exits: LinearLayout
     private lateinit var stats: TextView
+    private lateinit var controls: LinearLayout
+    private val controlsBar = RectF()
     private lateinit var haptics: Haptics
     private var link: Link? = null
 
@@ -50,6 +56,16 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
         page.onPanel = { w, h -> link?.setPanel(w, h) }
         page.sendTouch = { fingers -> link?.sendTouch(fingers) ?: false }
         page.epoch = { link?.epoch ?: -1 }
+        page.onBar = { bar, side -> placeControls(bar, side) }
+
+        // Rotate, in the bar the letterbox leaves beside (landscape) or above (portrait) the page; Back is the system's own (its bar stays shown)
+        controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            addView(roundButton("\u27F3", "Rotate") { rotate() })
+        }
+        controls.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> centreControls() }
+        requestedOrientation = orientationPref()
 
         status = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -83,6 +99,7 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
             addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(statusBox, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
             addView(stats, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
+            addView(controls, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         })
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -93,10 +110,16 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
             }
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            hide(WindowInsetsCompat.Type.statusBars())   // the navigation bar stays: system Back, in the black beside the page
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         updateStatus()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Before the new layout pass: the buttons' column or row matches the bar the page will leave
+        controls.orientation = if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
     }
 
     override fun onStart() {
@@ -177,6 +200,49 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
         exits.visibility = if (text != null && gameState != "suspended") View.VISIBLE else View.GONE
     }
 
+    private fun roundButton(glyph: String, label: String, onClick: () -> Unit): TextView {
+        val d = resources.displayMetrics.density
+        val size = (48 * d).toInt()
+        return TextView(this).apply {
+            text = glyph
+            contentDescription = label
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { val m = (8 * d).toInt(); setMargins(m, m, m, m) }
+        }
+    }
+
+    /** The buttons centred in the bar: a column down a side bar, a row across a top bar */
+    private fun placeControls(bar: RectF, side: Boolean) {
+        controlsBar.set(bar)
+        val o = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        // This runs inside the page's layout pass, where a request to re-measure is lost: ask again once the pass is over
+        if (controls.orientation != o) { controls.orientation = o; controls.post { controls.requestLayout() } }
+        centreControls()
+    }
+
+    private fun centreControls() {
+        if (controls.width == 0) return
+        controls.translationX = controlsBar.centerX() - controls.width / 2f
+        controls.translationY = controlsBar.centerY() - controls.height / 2f
+    }
+
+    /** Landscape unless the Rotate button chose portrait; from the sensor either way, so a phone locked to portrait still turns */
+    private fun orientationPref(): Int =
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PORTRAIT, false)) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
+    private fun rotate() {
+        val portrait = requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PORTRAIT, portrait).apply()
+        requestedOrientation = orientationPref()
+    }
+
     private fun backToConnect(scan: Boolean = false, advanced: Boolean = false) {
         link?.stop()
         link = null
@@ -194,5 +260,7 @@ class ViewerActivity : ComponentActivity(), Link.Listener {
         const val EXTRA_PORT = "port"
         const val EXTRA_TOKEN = "token"
         const val EXTRA_STATS = "stats"
+        private const val PREFS = "viewer"
+        private const val KEY_PORTRAIT = "portrait"
     }
 }

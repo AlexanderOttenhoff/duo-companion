@@ -66,7 +66,7 @@ second screen.** There is no list of paired devices and no discovery protocol (m
 
 | Command | Dir | Body |
 |---|---|---|
-| `hello` | P→C | `proto` (1), `client` {name, app}, `caps` {`encodings`: e.g. ["qoi", "raw"], `ack`: true when it sends `frame.ack`}, `k` (the QR code's token, when it has one) |
+| `hello` | P→C | `proto` (1), `client` {name, app}, `caps` {`encodings`: e.g. ["qoi", "raw"], `ack`: true when it sends `frame.ack`}, `k` (the QR code's token, when it has one), `panel` {w, h} (optional: the drawing area, taken as a `panel` message would be, so the console has it before the first frame; an older console ignores it) |
 | `welcome` | C→P | `proto`, `runtime` (25), `game` {title_id, build_id, state: resumed / suspended, as the last `game` message would say}, `package` {id}, `canvas` {w, h} (the page now; 0×0 before the first draw), `caps` {`encoding` chosen, `ack`, `max_inflight` (2), `shown_ms` (1500)}. Game version and package version/sha256 are not sent yet |
 | `game` | C→P | `state`: suspended / resumed (sent today); starting (from the lobby, right before it closes for a game); none (the lobby's `welcome` only); started / stopped reserved (the game's end closes the connection with its process) |
 | `ping` / `pong`, `error`, `bye`, `log` | ⇄ | keep-alive, `{code, message}` (codes so far: `no_hello`, `unknown`, `token`), close, console log lines |
@@ -128,10 +128,15 @@ the console's own page view's.
 - `hello` with `encodings` ["qoi", "raw"] and `ack` true; `frame.full` right after every `welcome` but the first.
 - Each frame's box is copied into the page bitmap as ARGB_8888 memory (the bytes as they come, like the console's own
   page view), drawn, then acknowledged with `frame.ack`. A binary message with another type byte is skipped.
-- The link exists only while the viewer's screen is started: after `welcome` it sends `panel` (the screen in pixels,
-  again on every rotation) and `view shown`, then `ping` every 500 ms; on stop `view shown:false`, `bye` and close.
+- The link exists only while the viewer's screen is started: `hello` carries `panel` once the view has a size, and
+  after `welcome` it sends `panel` (the screen in pixels, again on every rotation) and `view shown`, then `ping` every 500 ms; on stop `view shown:false`, `bye` and close.
   Nothing heard for 3 s counts as a dead link. Reconnects back off 0.5 → 4 s.
-- The page is letterboxed: scaled to fit with its aspect kept, centered over black. Touch coordinates are mapped back
+- Landscape by default, from the sensor even when the phone's rotation is locked to portrait; a Rotate button switches
+  to portrait (remembered). Companion canvases are fixed by their package (near-square, `canvas_alt` for portrait), so
+  the page is letterboxed: scaled to fit with its aspect kept, at least 12 dp from the screen's edges (more where the
+  display's rounded corners or cutout reach in). The bar at the start (left in landscape, top in portrait) is kept at
+  least 72 dp wide and holds the Rotate button; the navigation bar stays shown, for system Back, and the page keeps
+  clear of it. Touch coordinates are mapped back
   to page pixels and rounded; a finger that goes down in the bars is not sent, one that slides out is held at the edge.
   Fingers whose down went out on an earlier connection are never continued on a new one.
 

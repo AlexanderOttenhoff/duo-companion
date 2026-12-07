@@ -156,6 +156,8 @@ class Link(private val target: ConsoleAddress, private val clientName: String, p
             .put("client", JSONObject().put("name", clientName).put("app", "duo-companion"))
             .put("caps", JSONObject().put("encodings", JSONArray().put("qoi").put("raw")).put("ack", true))
         target.token?.let { hello.put("k", it) }
+        // The drawing area already in hello, so the console has it before the first frame; panel messages follow on changes
+        if (panelW > 0 && panelH > 0) hello.put("panel", JSONObject().put("w", panelW).put("h", panelH))
         send(hello)
     }
 

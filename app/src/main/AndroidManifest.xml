@@ -27,10 +27,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Rotation follows the phone: the view resizes, a new panel is sent, the letterbox recomputes -->
+        <!-- Landscape by default, from the sensor even with the phone's rotation locked to portrait; the Rotate button in the
+             page's bars switches to portrait (ViewerActivity). A rotation resizes the view: a new panel, the letterbox recomputes -->
         <activity
             android:name=".ViewerActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:screenOrientation="sensorLandscape"
             android:exported="false" />
     </application>
 </manifest>
