@@ -93,3 +93,7 @@ and the Peanuts Native commit.
     (`qrencode -t ansiutf8 '…'`) and scan it. It must connect (today's console ignores `k`). A QR with another scheme
     or path must be refused with a message.
 13. **Bad cases.** A wrong address, the game not running, Companion on another device off, an old code (error `token`: asks for a new scan): a clear status, retries, no crash.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Rewrite, fold into another project or start over from it as you like.
